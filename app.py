@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, jsonify, send_file
+from flask import Flask, render_template, request, jsonify, send_file, make_response
 import requests
 import pandas as pd
 import json
@@ -6,6 +6,9 @@ from datetime import datetime, timedelta
 import io
 import os
 from urllib.parse import quote
+
+# 🔹 AQI visualization imports
+from aqi_visualization import AQIGridProcessor, aqi_bp
 
 app = Flask(__name__)
 
@@ -418,6 +421,10 @@ class AirQualityAPI:
 # Initialize API client
 api_client = AirQualityAPI(API_BASE_URL)
 
+# 🔹 Initialize AQI processor and register blueprint
+aqi_processor = AQIGridProcessor(api_client)
+app.register_blueprint(aqi_bp, url_prefix='/aqi')
+
 def flatten_nested_dict(d, parent_key='', sep='_'):
     """Recursively flatten nested dictionaries"""
     items = []
@@ -732,6 +739,144 @@ def preview_data():
     
     except Exception as e:
         print(f"Preview error: {e}")
+        return jsonify({'error': f'Error: {str(e)}'}), 500
+
+# ----------------------------
+# 🔹 New AQI visualization routes
+# ----------------------------
+@app.route('/visualization')
+def visualization_page():
+    """AQI Grid Visualization page"""
+    return render_template('visualization.html')
+
+@app.route('/api/aqi/weekly_grid', methods=['POST'])
+def get_weekly_grid():
+    """Get weekly AQI grid data"""
+    try:
+        mac = request.form.get('mac')
+        if not mac:
+            return jsonify({'error': 'MAC address is required'}), 400
+        
+        grid_data = aqi_processor.generate_weekly_grid(mac)
+        
+        if grid_data:
+            return jsonify({
+                'success': True,
+                'data': grid_data
+            })
+        else:
+            return jsonify({'error': 'Failed to generate grid data'}), 500
+            
+    except Exception as e:
+        print(f"Error in weekly grid endpoint: {e}")
+        return jsonify({'error': f'Error: {str(e)}'}), 500
+
+@app.route('/api/aqi/daily_comparison', methods=['POST'])
+def get_daily_comparison():
+    """Get daily comparison data"""
+    try:
+        mac = request.form.get('mac')
+        days = int(request.form.get('days', 7))
+        
+        if not mac:
+            return jsonify({'error': 'MAC address is required'}), 400
+        
+        comparison_data = aqi_processor.generate_daily_comparison(mac, days)
+        
+        if comparison_data:
+            return jsonify({
+                'success': True,
+                'data': comparison_data
+            })
+        else:
+            return jsonify({'error': 'Failed to generate comparison data'}), 500
+            
+    except Exception as e:
+        print(f"Error in daily comparison endpoint: {e}")
+        return jsonify({'error': f'Error: {str(e)}'}), 500
+
+@app.route('/api/aqi/export', methods=['POST'])
+def export_aqi_data():
+    """Export AQI grid data as CSV or JSON"""
+    try:
+        mac = request.form.get('mac')
+        format_type = request.form.get('format', 'csv')
+        
+        if not mac:
+            return jsonify({'error': 'MAC address is required'}), 400
+        
+        # Generate grid data
+        grid_data = aqi_processor.generate_weekly_grid(mac)
+        
+        if not grid_data:
+            return jsonify({'error': 'Failed to generate grid data'}), 500
+        
+        if format_type == 'json':
+            json_data = aqi_processor.export_grid_to_json(grid_data)
+            if json_data:
+                response = make_response(json_data)
+                response.headers['Content-Type'] = 'application/json'
+                response.headers['Content-Disposition'] = f'attachment; filename=aqi_grid_{mac}_{datetime.now().strftime("%Y%m%d")}.json'
+                return response
+        else:
+            csv_data = aqi_processor.export_grid_to_csv(grid_data)
+            if csv_data:
+                response = make_response(csv_data)
+                response.headers['Content-Type'] = 'text/csv'
+                response.headers['Content-Disposition'] = f'attachment; filename=aqi_grid_{mac}_{datetime.now().strftime("%Y%m%d")}.csv'
+                return response
+        
+        return jsonify({'error': 'Failed to export data'}), 500
+        
+    except Exception as e:
+        print(f"Error in export endpoint: {e}")
+        return jsonify({'error': f'Error: {str(e)}'}), 500
+
+@app.route('/api/aqi/hourly_chart', methods=['POST'])
+def get_hourly_chart_data():
+    """Get hourly data for the 24-hour chart"""
+    try:
+        mac = request.form.get('mac')
+        hours = int(request.form.get('hours', 24))
+        
+        if not mac:
+            return jsonify({'error': 'MAC address is required'}), 400
+        
+        # Get the last 24 hours of data using the API endpoint
+        url = f"{API_BASE_URL}/api/v1/data-intake-24h/{quote(mac)}/{hours}"
+        response = requests.get(url, timeout=30)
+        
+        hourly_data = []
+        
+        if response.status_code == 200:
+            data = response.json()
+            
+            if isinstance(data, list) and len(data) > 0:
+                now = datetime.now()
+                
+                # Process the data array
+                for i, aqi_value in enumerate(data):
+                    if aqi_value != -1:  # Valid reading
+                        hours_ago = len(data) - 1 - i
+                        timestamp = now - timedelta(hours=hours_ago)
+                        
+                        hourly_data.append({
+                            'hour': timestamp.hour,
+                            'timestamp': timestamp.isoformat(),
+                            'aqi': aqi_value,
+                            'date': timestamp.strftime('%Y-%m-%d'),
+                            'time': timestamp.strftime('%H:%M'),
+                            'day': timestamp.strftime('%A')
+                        })
+        
+        return jsonify({
+            'success': True,
+            'data': hourly_data,
+            'count': len(hourly_data)
+        })
+        
+    except Exception as e:
+        print(f"Error in hourly chart endpoint: {e}")
         return jsonify({'error': f'Error: {str(e)}'}), 500
 
 if __name__ == '__main__':

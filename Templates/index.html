@@ -44,6 +44,22 @@
             opacity: 0.9;
         }
 
+        .nav-link {
+            display: inline-block;
+            margin-top: 15px;
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .nav-link:hover {
+            background: rgba(255,255,255,0.3);
+            transform: translateY(-2px);
+        }
+
         .form-container {
             padding: 40px;
         }
@@ -418,6 +434,9 @@
         <div class="header">
             <h1>🌬️ Air Quality Data Downloader</h1>
             <p>Download and analyze air quality measurements from your devices</p>
+            <a href="/visualization" class="nav-link">
+                📊 Go to Grid Visualization →
+            </a>
         </div>
 
         <div class="form-container">

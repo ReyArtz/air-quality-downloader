@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AQI Weekly Grid Visualization</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .viz-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .viz-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .viz-header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .viz-header p {
+            font-size: 1.1em;
+            opacity: 0.95;
+        }
+
+        .nav-link {
+            display: inline-block;
+            margin-top: 15px;
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .nav-link:hover {
+            background: rgba(255,255,255,0.3);
+            transform: translateY(-2px);
+        }
+
+        .control-panel {
+            padding: 30px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .control-row {
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .control-group {
+            flex: 1;
+            min-width: 250px;
+        }
+
+        .control-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .control-group select,
+        .control-group button {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+
+        .control-group select {
+            border: 2px solid #ddd;
+            background: white;
+            cursor: pointer;
+        }
+
+        .btn-load {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .btn-load:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-export {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .btn-export:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(56, 239, 125, 0.4);
+        }
+
+        .grid-container {
+            padding: 30px;
+            background: white;
+            min-height: 500px;
+        }
+
+        .grid-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .grid-title {
+            font-size: 1.8em;
+            color: #333;
+            font-weight: 600;
+        }
+
+        .grid-stats {
+            display: flex;
+            gap: 20px;
+        }
+
+        .stat-item {
+            padding: 10px 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .stat-label {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 3px;
+        }
+
+        .stat-value {
+            font-size: 1.3em;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .aqi-grid-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 2px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+
+        .aqi-grid-table th,
+        .aqi-grid-table td {
+            padding: 12px 8px;
+            text-align: center;
+            font-weight: 500;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .aqi-grid-table th {
+            background: #4a5568;
+            color: white;
+            font-weight: 600;
+            font-size: 0.95em;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .aqi-grid-table th.hour-header {
+            background: #2d3748;
+            width: 80px;
+            font-size: 0.9em;
+        }
+
+        .aqi-cell {
+            cursor: pointer;
+            font-weight: 600;
+            color: white;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+            border-radius: 4px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .aqi-cell:hover {
+            transform: scale(1.05);
+            z-index: 10;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .aqi-cell.no-data {
+            background: #cccccc !important;
+            color: #666;
+            font-style: italic;
+            font-size: 0.85em;
+        }
+
+        /* Chart Section Styles */
+        .chart-section {
+            margin: 30px;
+            padding: 30px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+
+        .chart-header {
+            text-align: center;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 20px;
+        }
+
+        .chart-header h2 {
+            color: #333;
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+
+        .chart-header p {
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .chart-wrapper {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+        }
+
+        .chart-container {
+            position: relative;
+            height: 400px;
+            margin-bottom: 20px;
+        }
+
+        .chart-controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .btn-chart {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-chart:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .chart-statistics {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+            margin-top: 30px;
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .stat-card .stat-label {
+            display: block;
+            color: #666;
+            font-size: 0.9em;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .stat-card .stat-value {
+            display: block;
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #333;
+        }
+
+        .legend-container {
+            padding: 20px 30px;
+            background: #f8f9fa;
+            border-top: 2px solid #e0e0e0;
+        }
+
+        .legend-title {
+            font-size: 1.2em;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .legend-items {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 15px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .legend-color {
+            width: 30px;
+            height: 30px;
+            border-radius: 4px;
+            border: 2px solid rgba(0,0,0,0.1);
+        }
+
+        .legend-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .legend-label {
+            font-weight: 600;
+            color: #333;
+            font-size: 0.95em;
+        }
+
+        .legend-range {
+            font-size: 0.85em;
+            color: #666;
+        }
+
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .loading-overlay.show {
+            display: flex;
+        }
+
+        .loading-content {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 1.1em;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .tooltip {
+            display: none;
+            position: absolute;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 0.9em;
+            z-index: 1000;
+            pointer-events: none;
+            max-width: 250px;
+        }
+
+        .tooltip.show {
+            display: block;
+        }
+
+        @media (max-width: 768px) {
+            .chart-statistics {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .chart-controls {
+                flex-direction: column;
+            }
+            
+            .btn-chart {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <div class="loading-text">Loading AQI data...</div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <div class="viz-container">
+        <div class="viz-header">
+            <h1>📊 AQI Weekly Grid Visualization</h1>
+            <p>24-hour x 7-day Air Quality Index monitoring dashboard</p>
+            <a href="/" class="nav-link">
+                ← Back to Data Downloader
+            </a>
+        </div>
+
+        <div class="control-panel">
+            <div class="control-row">
+                <div class="control-group">
+                    <label for="deviceSelect">Select Device:</label>
+                    <select id="deviceSelect">
+                        <option value="">Loading devices...</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label>&nbsp;</label>
+                    <button class="btn-load" onclick="loadGridData()">
+                        🔄 Load Grid Data
+                    </button>
+                </div>
+                <div class="control-group">
+                    <label>Export Data:</label>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn-export" onclick="exportData('csv')" style="flex: 1;">
+                            📄 CSV
+                        </button>
+                        <button class="btn-export" onclick="exportData('json')" style="flex: 1;">
+                            📋 JSON
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-container">
+            <div class="grid-header">
+                <div class="grid-title">Weekly AQI Heatmap</div>
+                <div class="grid-stats" id="gridStats">
+                    <div class="stat-item">
+                        <div class="stat-label">Average</div>
+                        <div class="stat-value" id="statAvg">—</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Min</div>
+                        <div class="stat-value" id="statMin">—</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Max</div>
+                        <div class="stat-value" id="statMax">—</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="gridContent">
+                <div style="text-align: center; padding: 60px; color: #666;">
+                    <h3>Select a device and click "Load Grid Data" to visualize AQI patterns</h3>
+                    <p style="margin-top: 10px;">The grid will show hourly AQI values for the current week</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 24-Hour AQI Chart Section -->
+        <div class="chart-section">
+            <div class="chart-header">
+                <h2>📈 24-Hour AQI Trend Analysis</h2>
+                <p>Real-time air quality monitoring for the last 24 hours</p>
+            </div>
+            
+            <div class="chart-wrapper">
+                <div class="chart-container">
+                    <canvas id="aqi24HourChart"></canvas>
+                </div>
+                
+                <div class="chart-controls">
+                    <button onclick="refreshChart()" class="btn-chart">🔄 Refresh</button>
+                    <button onclick="toggleChartType()" class="btn-chart">📊 Change Type</button>
+                    <button onclick="downloadChartData()" class="btn-chart">📥 Export Data</button>
+                </div>
+            </div>
+            
+            <div class="chart-statistics">
+                <div class="stat-card">
+                    <span class="stat-label">Current</span>
+                    <span id="currentAQI" class="stat-value">--</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Average</span>
+                    <span id="avgAQI" class="stat-value">--</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Maximum</span>
+                    <span id="maxAQI" class="stat-value">--</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-label">Minimum</span>
+                    <span id="minAQI" class="stat-value">--</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="legend-container">
+            <div class="legend-title">AQI Categories</div>
+            <div class="legend-items">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00e400;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Good</span>
+                        <span class="legend-range">0-50</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffff00;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Moderate</span>
+                        <span class="legend-range">51-100</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff7e00;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Unhealthy for Sensitive</span>
+                        <span class="legend-range">101-150</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff0000;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Unhealthy</span>
+                        <span class="legend-range">151-200</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #8f3f97;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Very Unhealthy</span>
+                        <span class="legend-range">201-300</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #7e0023;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Hazardous</span>
+                        <span class="legend-range">301+</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Include the aqi_grid.js file -->
+    <script src="{{ url_for('static', filename='js/aqi_grid.js') }}"></script>
+    
+    <!-- Chart.js Implementation -->
+    <script>
+// Chart.js implementation for 24-hour AQI line chart
+let aqi24HourChart = null;
+let currentChartType = 'line';
+let chartData = [];
+
+// Initialize chart on page load
+document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(initializeChart, 500);
+});
+
+function initializeChart() {
+    const ctx = document.getElementById('aqi24HourChart');
+    if (!ctx) return;
+    
+    const config = {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'AQI Value',
+                data: [],
+                borderColor: 'rgb(75, 192, 192)',
+                backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                borderWidth: 3,
+                tension: 0.4,
+                fill: true,
+                pointRadius: 5,
+                pointHoverRadius: 8,
+                pointBackgroundColor: function(context) {
+                    const value = context.parsed.y;
+                    return getAQIColor(value);
+                }
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                title: {
+                    display: true,
+                    text: 'Air Quality Index - Last 24 Hours',
+                    font: { size: 18 }
+                },
+                legend: {
+                    display: true,
+                    position: 'top'
+                },
+                tooltip: {
+                    callbacks: {
+                        afterLabel: function(context) {
+                            const value = context.parsed.y;
+                            return 'Level: ' + getAQILevel(value);
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    max: 300,
+                    ticks: {
+                        callback: function(value) {
+                            return value + ' AQI';
+                        }
+                    },
+                    grid: {
+                        color: function(context) {
+                            const value = context.tick.value;
+                            if (value === 50) return 'rgba(0, 228, 0, 0.2)';
+                            if (value === 100) return 'rgba(255, 255, 0, 0.2)';
+                            if (value === 150) return 'rgba(255, 126, 0, 0.2)';
+                            if (value === 200) return 'rgba(255, 0, 0, 0.2)';
+                            return 'rgba(200, 200, 200, 0.1)';
+                        }
+                    }
+                },
+                x: {
+                    title: {
+                        display: true,
+                        text: 'Hour'
+                    }
+                }
+            }
+        }
+    };
+    
+    aqi24HourChart = new Chart(ctx, config);
+    
+    // Automatically load chart data when device is selected
+    const deviceSelect = document.getElementById('deviceSelect');
+    if (deviceSelect) {
+        deviceSelect.addEventListener('change', function() {
+            if (this.value) {
+                loadChartData();
+            }
+        });
+    }
+}
+
+// Load chart data
+async function loadChartData() {
+    const deviceSelect = document.getElementById('deviceSelect');
+    if (!deviceSelect || !deviceSelect.value) {
+        console.log('No device selected');
+        return;
+    }
+    
+    try {
+        const formData = new FormData();
+        formData.append('mac', deviceSelect.value);
+        formData.append('hours', '24');
+        
+        const response = await fetch('/api/aqi/hourly_chart', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success && result.data) {
+            chartData = result.data;
+            updateChart(result.data);
+            updateChartStatistics(result.data);
+        }
+    } catch (error) {
+        console.error('Error loading chart data:', error);
+    }
+}
+
+// Refresh chart (button function)
+function refreshChart() {
+    console.log('Refreshing chart...');
+    loadChartData();
+}
+
+// Update chart with data
+function updateChart(data) {
+    if (!aqi24HourChart) return;
+    
+    // Sort data by timestamp
+    data.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    
+    const labels = data.map(d => d.time || `${d.hour}:00`);
+    const values = data.map(d => d.aqi);
+    
+    aqi24HourChart.data.labels = labels;
+    aqi24HourChart.data.datasets[0].data = values;
+    aqi24HourChart.update();
+}
+
+// Update statistics
+function updateChartStatistics(data) {
+    if (!data || data.length === 0) return;
+    
+    const values = data.map(d => d.aqi);
+    const current = values[values.length - 1];
+    const avg = values.reduce((a, b) => a + b, 0) / values.length;
+    const max = Math.max(...values);
+    const min = Math.min(...values);
+    
+    document.getElementById('currentAQI').textContent = current.toFixed(0);
+    document.getElementById('avgAQI').textContent = avg.toFixed(0);
+    document.getElementById('maxAQI').textContent = max.toFixed(0);
+    document.getElementById('minAQI').textContent = min.toFixed(0);
+    
+    // Apply colors
+    document.getElementById('currentAQI').style.color = getAQIColor(current);
+    document.getElementById('avgAQI').style.color = getAQIColor(avg);
+    document.getElementById('maxAQI').style.color = getAQIColor(max);
+    document.getElementById('minAQI').style.color = getAQIColor(min);
+}
+
+// Toggle between line and bar chart
+function toggleChartType() {
+    if (!aqi24HourChart) {
+        console.log('Chart not initialized');
+        return;
+    }
+    
+    currentChartType = currentChartType === 'line' ? 'bar' : 'line';
+    aqi24HourChart.config.type = currentChartType;
+    
+    // Update colors for bar chart
+    if (currentChartType === 'bar') {
+        aqi24HourChart.data.datasets[0].backgroundColor = function(context) {
+            const value = context.parsed.y;
+            return getAQIColor(value);
+        };
+    } else {
+        aqi24HourChart.data.datasets[0].backgroundColor = 'rgba(75, 192, 192, 0.2)';
+    }
+    
+    aqi24HourChart.update();
+    console.log('Chart type changed to:', currentChartType);
+}
+
+// Download chart data as CSV
+function downloadChartData() {
+    if (!chartData || chartData.length === 0) {
+        alert('No chart data available to download');
+        return;
+    }
+    
+    const csv = 'Time,AQI,Level\n' + 
+        chartData.map(d => `${d.time},${d.aqi},${getAQILevel(d.aqi)}`).join('\n');
+    
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `aqi_24h_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+    
+    console.log('Chart data downloaded');
+}
+
+// Get AQI color (redefine here to ensure it's available)
+function getAQIColor(value) {
+    if (value <= 50) return '#00e400';
+    if (value <= 100) return '#ffff00';
+    if (value <= 150) return '#ff7e00';
+    if (value <= 200) return '#ff0000';
+    if (value <= 300) return '#8f3f97';
+    return '#7e0023';
+}
+
+// Get AQI level text
+function getAQILevel(value) {
+    if (value <= 50) return 'Good';
+    if (value <= 100) return 'Moderate';
+    if (value <= 150) return 'Unhealthy for Sensitive';
+    if (value <= 200) return 'Unhealthy';
+    if (value <= 300) return 'Very Unhealthy';
+    return 'Hazardous';
+}
+</script>
+</body>
+</html>
