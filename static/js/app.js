@@ -1,7 +1,10 @@
-// Air Quality Data Downloader - JavaScript
+// Air Quality Data Downloader - JavaScript with Auto-Refresh
 // Global variables
 let currentDeviceData = null;
 let testInProgress = false;
+let autoRefreshInterval = null;
+let lastUpdateTime = null;
+let isAutoRefreshEnabled = false;
 
 // Show/hide time inputs based on data type selection
 document.querySelectorAll('input[name="data_type"]').forEach(radio => {
@@ -66,6 +69,160 @@ function showProgress(show, percentage = 0) {
     }
 }
 
+// Auto-refresh functionality
+function toggleAutoRefresh() {
+    const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+    const deviceSelect = document.getElementById('device_mac');
+    
+    if (!deviceSelect.value) {
+        showAlert('Please select a device first to enable auto-refresh', 'warning');
+        return;
+    }
+    
+    if (isAutoRefreshEnabled) {
+        // Stop auto-refresh
+        stopAutoRefresh();
+    } else {
+        // Start auto-refresh
+        startAutoRefresh();
+    }
+}
+
+function startAutoRefresh() {
+    isAutoRefreshEnabled = true;
+    const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+    const refreshStatus = document.getElementById('refreshStatus');
+    
+    autoRefreshBtn.innerHTML = '⏸️ Stop Auto-Refresh';
+    autoRefreshBtn.className = 'btn btn-danger';
+    
+    // Clear any existing interval
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+    }
+    
+    // Start new interval - refresh every 2 minutes
+    autoRefreshInterval = setInterval(async () => {
+        try {
+            await refreshLatestData();
+        } catch (error) {
+            console.error('Auto-refresh error:', error);
+        }
+    }, 120000); // 2 minutes
+    
+    refreshStatus.innerHTML = '<span style="color: #28a745;">🔄 Auto-refresh: ON (every 2 min)</span>';
+    showAlert('Auto-refresh enabled - data will update every 2 minutes', 'success');
+    
+    // Initial refresh
+    refreshLatestData();
+}
+
+function stopAutoRefresh() {
+    isAutoRefreshEnabled = false;
+    const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+    const refreshStatus = document.getElementById('refreshStatus');
+    
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
+    }
+    
+    autoRefreshBtn.innerHTML = '🔄 Start Auto-Refresh';
+    autoRefreshBtn.className = 'btn btn-success';
+    
+    refreshStatus.innerHTML = '<span style="color: #666;">⏸️ Auto-refresh: OFF</span>';
+}
+
+function updateLastRefreshTime() {
+    lastUpdateTime = new Date();
+    const lastUpdateElement = document.getElementById('lastUpdate');
+    if (lastUpdateElement) {
+        lastUpdateElement.innerHTML = `📅 Last updated: ${lastUpdateTime.toLocaleString()}`;
+    }
+}
+
+async function refreshLatestData() {
+    const deviceSelect = document.getElementById('device_mac');
+    
+    if (!deviceSelect.value) {
+        console.log('No device selected for refresh');
+        return;
+    }
+    
+    try {
+        // Set data type to latest for refresh
+        const latestRadio = document.getElementById('latest');
+        if (latestRadio) {
+            latestRadio.checked = true;
+        }
+        
+        // Show refresh indicator
+        const refreshStatus = document.getElementById('refreshStatus');
+        const originalContent = refreshStatus.innerHTML;
+        refreshStatus.innerHTML = '<span style="color: #007bff;">🔄 Refreshing data...</span>';
+        
+        const formData = new FormData();
+        formData.append('device_mac', deviceSelect.value);
+        formData.append('data_type', 'latest');
+        
+        const response = await fetch('/preview_data', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success && result.data) {
+            // Update preview section without full reload
+            updatePreviewData(result.data, result.total_records);
+            updateLastRefreshTime();
+            
+            // Restore refresh status
+            if (isAutoRefreshEnabled) {
+                refreshStatus.innerHTML = '<span style="color: #28a745;">🔄 Auto-refresh: ON (every 2 min)</span>';
+            } else {
+                refreshStatus.innerHTML = originalContent;
+            }
+        } else {
+            console.error('Refresh failed:', result.error);
+            refreshStatus.innerHTML = originalContent;
+        }
+    } catch (error) {
+        console.error('Error during auto-refresh:', error);
+        const refreshStatus = document.getElementById('refreshStatus');
+        refreshStatus.innerHTML = '<span style="color: #dc3545;">❌ Refresh failed</span>';
+    }
+}
+
+function updatePreviewData(data, totalRecords) {
+    const previewSection = document.getElementById('previewSection');
+    const previewContent = document.getElementById('previewContent');
+    const recordCount = document.getElementById('recordCount');
+    
+    if (!previewSection || !previewContent) {
+        console.log('Preview elements not found');
+        return;
+    }
+    
+    currentDeviceData = data;
+    recordCount.textContent = `📊 Showing ${data.length} of ${totalRecords} records`;
+    
+    // Update content without full page reload
+    const newTableHTML = createPreviewTable(data);
+    previewContent.innerHTML = newTableHTML;
+    
+    // Show preview section if it's not already visible
+    if (!previewSection.classList.contains('show')) {
+        previewSection.classList.add('show');
+    }
+    
+    // Add smooth highlight animation to show data was updated
+    previewContent.style.backgroundColor = '#e8f5e8';
+    setTimeout(() => {
+        previewContent.style.backgroundColor = '';
+    }, 1000);
+}
+
 // Form validation
 function validateForm() {
     const deviceMac = document.getElementById('device_mac').value;
@@ -121,16 +278,31 @@ function validateForm() {
 document.getElementById('device_mac').addEventListener('change', function() {
     const removeBtn = document.getElementById('remove_device_btn');
     const deviceStatus = document.getElementById('device_status');
+    const autoRefreshBtn = document.getElementById('autoRefreshBtn');
     
     removeBtn.disabled = !this.value;
+    
+    if (autoRefreshBtn) {
+        autoRefreshBtn.disabled = !this.value;
+    }
     
     if (this.value) {
         const selectedOption = this.options[this.selectedIndex];
         deviceStatus.textContent = `📱 Selected: ${selectedOption.text}`;
         deviceStatus.className = 'device-status online';
+        
+        // Stop auto-refresh when changing devices
+        if (isAutoRefreshEnabled) {
+            stopAutoRefresh();
+        }
     } else {
         deviceStatus.textContent = 'No device selected';
         deviceStatus.className = 'device-status offline';
+        
+        // Stop auto-refresh when no device selected
+        if (isAutoRefreshEnabled) {
+            stopAutoRefresh();
+        }
     }
 });
 
@@ -273,6 +445,11 @@ document.getElementById('remove_device_btn').addEventListener('click', async fun
         if (result.success) {
             showAlert('Device removed successfully', 'success');
             loadSavedDevices();
+            
+            // Stop auto-refresh if device was removed
+            if (isAutoRefreshEnabled) {
+                stopAutoRefresh();
+            }
         } else {
             showAlert(result.error || 'Failed to remove device', 'error');
         }
@@ -312,6 +489,13 @@ async function loadSavedDevices() {
         }
         
         document.getElementById('remove_device_btn').disabled = true;
+        
+        // Update auto-refresh button state
+        const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+        if (autoRefreshBtn) {
+            autoRefreshBtn.disabled = devices.length === 0;
+        }
+        
     } catch (error) {
         deviceSelect.innerHTML = '<option value="">Error loading devices</option>';
         deviceStatus.textContent = '❌ Error loading devices';
@@ -480,16 +664,11 @@ document.getElementById('previewBtn').addEventListener('click', async function()
         const result = await response.json();
         
         if (result.success) {
-            const previewSection = document.getElementById('previewSection');
-            const previewContent = document.getElementById('previewContent');
-            const recordCount = document.getElementById('recordCount');
-            
-            currentDeviceData = result.data;
-            recordCount.textContent = `📊 Showing ${result.data.length} of ${result.total_records} records`;
-            previewContent.innerHTML = createPreviewTable(result.data);
-            previewSection.classList.add('show');
+            updatePreviewData(result.data, result.total_records);
+            updateLastRefreshTime();
             
             // Scroll to preview
+            const previewSection = document.getElementById('previewSection');
             previewSection.scrollIntoView({ behavior: 'smooth' });
             
             showAlert('Data preview loaded successfully! Review the data below.', 'success');
@@ -507,6 +686,11 @@ document.getElementById('previewBtn').addEventListener('click', async function()
 document.getElementById('closePreviewBtn').addEventListener('click', function() {
     document.getElementById('previewSection').classList.remove('show');
     currentDeviceData = null;
+    
+    // Stop auto-refresh when closing preview
+    if (isAutoRefreshEnabled) {
+        stopAutoRefresh();
+    }
 });
 
 // Download data functionality
@@ -575,6 +759,13 @@ window.addEventListener('load', function() {
     document.getElementById('hours_to').title = 'Enter ending hour (23 = 11 PM)';
 });
 
+// Cleanup on page unload
+window.addEventListener('beforeunload', function() {
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+    }
+});
+
 // Keyboard shortcuts
 document.addEventListener('keydown', function(e) {
     if (e.ctrlKey && e.key === 'Enter') {
@@ -582,5 +773,10 @@ document.addEventListener('keydown', function(e) {
     } else if (e.ctrlKey && e.key === 'd') {
         e.preventDefault();
         document.getElementById('downloadBtn').click();
+    } else if (e.ctrlKey && e.key === 'r') {
+        e.preventDefault();
+        if (document.getElementById('device_mac').value) {
+            refreshLatestData();
+        }
     }
 });

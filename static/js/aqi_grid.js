@@ -1,8 +1,12 @@
-// aqi_grid.js - AQI Grid Visualization JavaScript
+// aqi_grid.js - AQI Grid Visualization JavaScript with Auto-Refresh
 
 // Global variables
 let currentGridData = null;
 let currentDevice = null;
+let autoRefreshInterval = null;
+let isAutoRefreshEnabled = false;
+let lastGridUpdateTime = null;
+let chartAutoRefreshInterval = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
@@ -43,6 +47,10 @@ function setupEventListeners() {
         currentDevice = this.value;
         if (!currentDevice) {
             clearGrid();
+            clearChart();
+            stopAutoRefresh();
+        } else {
+            stopAutoRefresh(); // Stop any existing auto-refresh when changing devices
         }
     });
 
@@ -56,21 +64,139 @@ function setupEventListeners() {
     });
 }
 
-// Load grid data
-async function loadGridData() {
-    const deviceSelect = document.getElementById('deviceSelect');
-    const mac = deviceSelect.value;
-    
-    if (!mac) {
-        alert('Please select a device first');
+// Auto-refresh functionality
+function toggleAutoRefresh() {
+    if (!currentDevice) {
+        alert('Please select a device first to enable auto-refresh');
         return;
     }
     
-    showLoading(true);
+    if (isAutoRefreshEnabled) {
+        stopAutoRefresh();
+    } else {
+        startAutoRefresh();
+    }
+}
+
+function startAutoRefresh() {
+    isAutoRefreshEnabled = true;
+    
+    // Update button states
+    updateAutoRefreshButtons(true);
+    
+    // Clear any existing intervals
+    if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+    if (chartAutoRefreshInterval) clearInterval(chartAutoRefreshInterval);
+    
+    // Start grid refresh every 3 minutes
+    autoRefreshInterval = setInterval(async () => {
+        try {
+            await refreshGridData();
+        } catch (error) {
+            console.error('Grid auto-refresh error:', error);
+        }
+    }, 180000); // 3 minutes
+    
+    // Start chart refresh every 2 minutes
+    chartAutoRefreshInterval = setInterval(async () => {
+        try {
+            await refreshChartData();
+        } catch (error) {
+            console.error('Chart auto-refresh error:', error);
+        }
+    }, 120000); // 2 minutes
+    
+    showSuccess('Auto-refresh enabled - Grid updates every 3 min, Chart every 2 min');
+    
+    // Initial refresh
+    refreshGridData();
+    refreshChartData();
+}
+
+function stopAutoRefresh() {
+    isAutoRefreshEnabled = false;
+    
+    // Update button states
+    updateAutoRefreshButtons(false);
+    
+    // Clear intervals
+    if (autoRefreshInterval) {
+        clearInterval(autoRefreshInterval);
+        autoRefreshInterval = null;
+    }
+    
+    if (chartAutoRefreshInterval) {
+        clearInterval(chartAutoRefreshInterval);
+        chartAutoRefreshInterval = null;
+    }
+    
+    updateLastUpdateTime('Auto-refresh stopped');
+}
+
+function updateAutoRefreshButtons(enabled) {
+    const autoRefreshBtn = document.getElementById('autoRefreshBtn');
+    const refreshStatus = document.getElementById('refreshStatus');
+    
+    if (!autoRefreshBtn) {
+        // Create auto-refresh button if it doesn't exist
+        createAutoRefreshControls();
+        return;
+    }
+    
+    if (enabled) {
+        autoRefreshBtn.innerHTML = 'Stop Auto-Refresh';
+        autoRefreshBtn.className = 'btn-load';
+        autoRefreshBtn.style.background = 'linear-gradient(135deg, #ff5f6d 0%, #ffc371 100%)';
+        refreshStatus.innerHTML = '<span style="color: #28a745;">Auto-refresh: ON</span>';
+    } else {
+        autoRefreshBtn.innerHTML = 'Start Auto-Refresh';
+        autoRefreshBtn.className = 'btn-load';
+        autoRefreshBtn.style.background = 'linear-gradient(135deg, #11998e 0%, #38ef7d 100%)';
+        refreshStatus.innerHTML = '<span style="color: #666;">Auto-refresh: OFF</span>';
+    }
+}
+
+function createAutoRefreshControls() {
+    const controlRow = document.querySelector('.control-row');
+    if (!controlRow) return;
+    
+    // Add auto-refresh control group
+    const autoRefreshGroup = document.createElement('div');
+    autoRefreshGroup.className = 'control-group';
+    autoRefreshGroup.innerHTML = `
+        <label>Auto-Refresh:</label>
+        <button id="autoRefreshBtn" class="btn-load" onclick="toggleAutoRefresh()" 
+                style="background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);">
+            Start Auto-Refresh
+        </button>
+    `;
+    
+    controlRow.appendChild(autoRefreshGroup);
+    
+    // Add refresh status display
+    const gridHeader = document.querySelector('.grid-header');
+    if (gridHeader) {
+        const statusDiv = document.createElement('div');
+        statusDiv.innerHTML = `
+            <div id="refreshStatus" style="margin: 10px 0;">
+                <span style="color: #666;">Auto-refresh: OFF</span>
+            </div>
+            <div id="lastUpdateDisplay" style="font-size: 0.9em; color: #666;">
+                Last updated: Never
+            </div>
+        `;
+        gridHeader.appendChild(statusDiv);
+    }
+}
+
+async function refreshGridData() {
+    if (!currentDevice) return;
     
     try {
+        updateRefreshStatus('Refreshing grid data...');
+        
         const formData = new FormData();
-        formData.append('mac', mac);
+        formData.append('mac', currentDevice);
         
         const response = await fetch('/api/aqi/weekly_grid', {
             method: 'POST',
@@ -80,32 +206,74 @@ async function loadGridData() {
         const result = await response.json();
         
         if (result.success && result.data) {
-            currentGridData = result.data;
-            displayGrid(result.data);
+            // Update grid without full reload
+            updateGridDisplay(result.data);
             updateStatistics(result.data.statistics);
-            
-            // Load comparison data
-            loadComparisonData(mac);
+            updateLastUpdateTime('Grid data updated');
         } else {
-            showError(result.error || 'Failed to load grid data');
+            console.error('Grid refresh failed:', result.error);
+            updateRefreshStatus('Grid refresh failed');
         }
     } catch (error) {
-        console.error('Error loading grid data:', error);
-        showError('Network error occurred while loading data');
-    } finally {
-        showLoading(false);
+        console.error('Error refreshing grid data:', error);
+        updateRefreshStatus('Grid refresh error');
     }
 }
 
-// Display the grid
-function displayGrid(data) {
-    const gridContent = document.getElementById('gridContent');
+async function refreshChartData() {
+    if (!currentDevice) return;
     
-    if (!data || !data.grid) {
-        gridContent.innerHTML = '<div class="error-message">No data available for this device</div>';
-        return;
+    try {
+        updateRefreshStatus('Refreshing chart data...');
+        
+        const formData = new FormData();
+        formData.append('mac', currentDevice);
+        formData.append('hours', '24');
+        
+        const response = await fetch('/api/aqi/hourly_chart', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success && result.data && result.data.length > 0) {
+            // Update chart without full reload
+            updateChart(result.data);
+            updateChartStatistics(result.data);
+            updateLastUpdateTime('Chart data updated');
+        } else {
+            console.log('No new chart data available');
+        }
+    } catch (error) {
+        console.error('Error refreshing chart data:', error);
     }
+}
+
+function updateGridDisplay(data) {
+    if (!data || !data.grid) return;
     
+    const gridContent = document.getElementById('gridContent');
+    if (!gridContent) return;
+    
+    // Store current data
+    currentGridData = data;
+    
+    // Update grid HTML
+    const newGridHTML = generateGridHTML(data);
+    gridContent.innerHTML = newGridHTML;
+    
+    // Re-add event listeners
+    addCellEventListeners();
+    
+    // Add update animation
+    gridContent.style.backgroundColor = '#e8f5e8';
+    setTimeout(() => {
+        gridContent.style.backgroundColor = '';
+    }, 1000);
+}
+
+function generateGridHTML(data) {
     let html = '<table class="aqi-grid-table">';
     
     // Header row with days
@@ -136,10 +304,95 @@ function displayGrid(data) {
     html += '</tbody>';
     html += '</table>';
     
-    gridContent.innerHTML = html;
+    return html;
+}
+
+function updateRefreshStatus(message) {
+    const refreshStatus = document.getElementById('refreshStatus');
+    if (refreshStatus && isAutoRefreshEnabled) {
+        const originalContent = refreshStatus.innerHTML;
+        refreshStatus.innerHTML = `<span style="color: #007bff;">${message}</span>`;
+        
+        // Restore original status after 2 seconds
+        setTimeout(() => {
+            if (isAutoRefreshEnabled) {
+                refreshStatus.innerHTML = '<span style="color: #28a745;">Auto-refresh: ON</span>';
+            } else {
+                refreshStatus.innerHTML = originalContent;
+            }
+        }, 2000);
+    }
+}
+
+function updateLastUpdateTime(action = 'Data updated') {
+    lastGridUpdateTime = new Date();
+    const lastUpdateDisplay = document.getElementById('lastUpdateDisplay');
+    if (lastUpdateDisplay) {
+        lastUpdateDisplay.textContent = `Last updated: ${lastGridUpdateTime.toLocaleString()} - ${action}`;
+    }
+}
+
+// Load grid data
+async function loadGridData() {
+    const deviceSelect = document.getElementById('deviceSelect');
+    const mac = deviceSelect.value;
+    
+    if (!mac) {
+        alert('Please select a device first');
+        return;
+    }
+    
+    showLoading(true);
+    
+    try {
+        const formData = new FormData();
+        formData.append('mac', mac);
+        
+        const response = await fetch('/api/aqi/weekly_grid', {
+            method: 'POST',
+            body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success && result.data) {
+            currentGridData = result.data;
+            displayGrid(result.data);
+            updateStatistics(result.data.statistics);
+            updateLastUpdateTime('Grid data loaded');
+            
+            // Load comparison data
+            loadComparisonData(mac);
+        } else {
+            showError(result.error || 'Failed to load grid data');
+        }
+    } catch (error) {
+        console.error('Error loading grid data:', error);
+        showError('Network error occurred while loading data');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Display the grid
+function displayGrid(data) {
+    const gridContent = document.getElementById('gridContent');
+    
+    if (!data || !data.grid) {
+        gridContent.innerHTML = '<div class="error-message">No data available for this device</div>';
+        return;
+    }
+    
+    const gridHTML = generateGridHTML(data);
+    gridContent.innerHTML = gridHTML;
     
     // Add cell event listeners
     addCellEventListeners();
+    
+    // Create auto-refresh controls if they don't exist
+    if (!document.getElementById('autoRefreshBtn')) {
+        createAutoRefreshControls();
+    }
 }
 
 // Create a grid cell
@@ -442,6 +695,12 @@ function showSuccess(message) {
     }, 3000);
 }
 
+// Cleanup on page unload
+window.addEventListener('beforeunload', function() {
+    if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+    if (chartAutoRefreshInterval) clearInterval(chartAutoRefreshInterval);
+});
+
 // Keyboard shortcuts
 document.addEventListener('keydown', function(e) {
     if (e.ctrlKey && e.key === 'r') {
@@ -450,5 +709,8 @@ document.addEventListener('keydown', function(e) {
     } else if (e.ctrlKey && e.key === 'e') {
         e.preventDefault();
         exportData('csv');
+    } else if (e.ctrlKey && e.key === 't') {
+        e.preventDefault();
+        toggleAutoRefresh();
     }
 });

@@ -442,6 +442,22 @@
             display: block;
         }
 
+        .chart-loading {
+            text-align: center;
+            padding: 100px 20px;
+            color: #666;
+            font-size: 1.1em;
+        }
+
+        .chart-error {
+            text-align: center;
+            padding: 60px 20px;
+            color: #dc3545;
+            background: #f8d7da;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+
         @media (max-width: 768px) {
             .chart-statistics {
                 grid-template-columns: repeat(2, 1fr);
@@ -473,6 +489,9 @@
             <p>24-hour x 7-day Air Quality Index monitoring dashboard</p>
             <a href="/" class="nav-link">
                 ← Back to Data Downloader
+            </a>
+            <a href="/map" class="nav-link">
+                Interactive Map →
             </a>
         </div>
 
@@ -625,246 +644,417 @@
     <!-- Include the aqi_grid.js file -->
     <script src="{{ url_for('static', filename='js/aqi_grid.js') }}"></script>
     
-    <!-- Chart.js Implementation -->
+    <!-- Enhanced Chart.js Implementation -->
     <script>
-// Chart.js implementation for 24-hour AQI line chart
-let aqi24HourChart = null;
-let currentChartType = 'line';
-let chartData = [];
+        // Chart.js variables
+        let aqi24HourChart = null;
+        let currentChartType = 'line';
+        let chartData = [];
 
-// Initialize chart on page load
-document.addEventListener('DOMContentLoaded', function() {
-    setTimeout(initializeChart, 500);
-});
+        // Initialize chart when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(() => {
+                initializeChart();
+                setupChartDeviceListener();
+            }, 1000);
+        });
 
-function initializeChart() {
-    const ctx = document.getElementById('aqi24HourChart');
-    if (!ctx) return;
-    
-    const config = {
-        type: 'line',
-        data: {
-            labels: [],
-            datasets: [{
-                label: 'AQI Value',
-                data: [],
-                borderColor: 'rgb(75, 192, 192)',
-                backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                borderWidth: 3,
-                tension: 0.4,
-                fill: true,
-                pointRadius: 5,
-                pointHoverRadius: 8,
-                pointBackgroundColor: function(context) {
-                    const value = context.parsed.y;
-                    return getAQIColor(value);
-                }
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                title: {
-                    display: true,
-                    text: 'Air Quality Index - Last 24 Hours',
-                    font: { size: 18 }
-                },
-                legend: {
-                    display: true,
-                    position: 'top'
-                },
-                tooltip: {
-                    callbacks: {
-                        afterLabel: function(context) {
-                            const value = context.parsed.y;
-                            return 'Level: ' + getAQILevel(value);
-                        }
+        // Setup device listener for chart
+        function setupChartDeviceListener() {
+            const deviceSelect = document.getElementById('deviceSelect');
+            if (deviceSelect) {
+                // Add listener for chart updates when device changes
+                deviceSelect.addEventListener('change', function() {
+                    if (this.value) {
+                        loadChartData();
+                    } else {
+                        clearChart();
                     }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    max: 300,
-                    ticks: {
-                        callback: function(value) {
-                            return value + ' AQI';
+                });
+            }
+        }
+
+        // Initialize Chart.js
+        function initializeChart() {
+            const ctx = document.getElementById('aqi24HourChart');
+            if (!ctx) {
+                console.error('Chart canvas not found');
+                return;
+            }
+            
+            const config = {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'AQI Value',
+                        data: [],
+                        borderColor: 'rgb(75, 192, 192)',
+                        backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                        borderWidth: 3,
+                        tension: 0.4,
+                        fill: true,
+                        pointRadius: 6,
+                        pointHoverRadius: 10,
+                        pointBackgroundColor: function(context) {
+                            if (context.parsed && context.parsed.y !== undefined) {
+                                return getChartAQIColor(context.parsed.y);
+                            }
+                            return 'rgb(75, 192, 192)';
+                        },
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: 'Air Quality Index - Last 24 Hours',
+                            font: { 
+                                size: 18,
+                                weight: 'bold'
+                            },
+                            color: '#333'
+                        },
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                font: { size: 14 },
+                                color: '#666'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(0,0,0,0.8)',
+                            titleColor: '#fff',
+                            bodyColor: '#fff',
+                            borderColor: '#fff',
+                            borderWidth: 1,
+                            callbacks: {
+                                label: function(context) {
+                                    return `AQI: ${context.parsed.y}`;
+                                },
+                                afterLabel: function(context) {
+                                    const value = context.parsed.y;
+                                    return `Level: ${getChartAQILevel(value)}`;
+                                }
+                            }
                         }
                     },
-                    grid: {
-                        color: function(context) {
-                            const value = context.tick.value;
-                            if (value === 50) return 'rgba(0, 228, 0, 0.2)';
-                            if (value === 100) return 'rgba(255, 255, 0, 0.2)';
-                            if (value === 150) return 'rgba(255, 126, 0, 0.2)';
-                            if (value === 200) return 'rgba(255, 0, 0, 0.2)';
-                            return 'rgba(200, 200, 200, 0.1)';
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 300,
+                            title: {
+                                display: true,
+                                text: 'AQI Value',
+                                font: { size: 14, weight: 'bold' },
+                                color: '#666'
+                            },
+                            ticks: {
+                                callback: function(value) {
+                                    return value + ' AQI';
+                                },
+                                color: '#666',
+                                font: { size: 12 }
+                            },
+                            grid: {
+                                color: function(context) {
+                                    const value = context.tick.value;
+                                    if (value === 50) return 'rgba(0, 228, 0, 0.3)';
+                                    if (value === 100) return 'rgba(255, 255, 0, 0.3)';
+                                    if (value === 150) return 'rgba(255, 126, 0, 0.3)';
+                                    if (value === 200) return 'rgba(255, 0, 0, 0.3)';
+                                    return 'rgba(200, 200, 200, 0.2)';
+                                }
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Hour',
+                                font: { size: 14, weight: 'bold' },
+                                color: '#666'
+                            },
+                            ticks: {
+                                color: '#666',
+                                font: { size: 12 }
+                            },
+                            grid: {
+                                color: 'rgba(200, 200, 200, 0.2)'
+                            }
                         }
-                    }
-                },
-                x: {
-                    title: {
-                        display: true,
-                        text: 'Hour'
+                    },
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
                     }
                 }
+            };
+            
+            aqi24HourChart = new Chart(ctx, config);
+            console.log('Chart initialized successfully');
+        }
+
+        // Load chart data
+        async function loadChartData() {
+            const deviceSelect = document.getElementById('deviceSelect');
+            if (!deviceSelect || !deviceSelect.value) {
+                console.log('No device selected for chart');
+                return;
+            }
+            
+            console.log('Loading chart data for device:', deviceSelect.value);
+            
+            try {
+                showChartLoading(true);
+                
+                const formData = new FormData();
+                formData.append('mac', deviceSelect.value);
+                formData.append('hours', '24');
+                
+                const response = await fetch('/api/aqi/hourly_chart', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                console.log('Chart API response status:', response.status);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+                
+                const result = await response.json();
+                console.log('Chart API response:', result);
+                
+                if (result.success && result.data && result.data.length > 0) {
+                    chartData = result.data;
+                    updateChart(result.data);
+                    updateChartStatistics(result.data);
+                    console.log('Chart updated with', result.data.length, 'data points');
+                } else {
+                    throw new Error(result.error || 'No chart data received');
+                }
+            } catch (error) {
+                console.error('Error loading chart data:', error);
+                showChartError(`Failed to load chart data: ${error.message}`);
+            } finally {
+                showChartLoading(false);
             }
         }
-    };
-    
-    aqi24HourChart = new Chart(ctx, config);
-    
-    // Automatically load chart data when device is selected
-    const deviceSelect = document.getElementById('deviceSelect');
-    if (deviceSelect) {
-        deviceSelect.addEventListener('change', function() {
-            if (this.value) {
-                loadChartData();
+
+        // Update chart with data
+        function updateChart(data) {
+            if (!aqi24HourChart) {
+                console.error('Chart not initialized');
+                return;
             }
-        });
-    }
-}
-
-// Load chart data
-async function loadChartData() {
-    const deviceSelect = document.getElementById('deviceSelect');
-    if (!deviceSelect || !deviceSelect.value) {
-        console.log('No device selected');
-        return;
-    }
-    
-    try {
-        const formData = new FormData();
-        formData.append('mac', deviceSelect.value);
-        formData.append('hours', '24');
-        
-        const response = await fetch('/api/aqi/hourly_chart', {
-            method: 'POST',
-            body: formData
-        });
-        
-        const result = await response.json();
-        
-        if (result.success && result.data) {
-            chartData = result.data;
-            updateChart(result.data);
-            updateChartStatistics(result.data);
+            
+            if (!data || data.length === 0) {
+                console.log('No chart data to display');
+                clearChart();
+                return;
+            }
+            
+            // Sort data by hour
+            data.sort((a, b) => {
+                const hourA = a.hour !== undefined ? a.hour : parseInt(a.time?.split(':')[0] || 0);
+                const hourB = b.hour !== undefined ? b.hour : parseInt(b.time?.split(':')[0] || 0);
+                return hourA - hourB;
+            });
+            
+            const labels = data.map(d => {
+                if (d.time) return d.time;
+                if (d.hour !== undefined) return `${d.hour.toString().padStart(2, '0')}:00`;
+                return 'Unknown';
+            });
+            
+            const values = data.map(d => d.aqi || 0);
+            
+            console.log('Updating chart with labels:', labels);
+            console.log('Updating chart with values:', values);
+            
+            aqi24HourChart.data.labels = labels;
+            aqi24HourChart.data.datasets[0].data = values;
+            aqi24HourChart.update('active');
+            
+            hideChartError();
         }
-    } catch (error) {
-        console.error('Error loading chart data:', error);
-    }
-}
 
-// Refresh chart (button function)
-function refreshChart() {
-    console.log('Refreshing chart...');
-    loadChartData();
-}
+        // Update chart statistics
+        function updateChartStatistics(data) {
+            if (!data || data.length === 0) {
+                document.getElementById('currentAQI').textContent = '--';
+                document.getElementById('avgAQI').textContent = '--';
+                document.getElementById('maxAQI').textContent = '--';
+                document.getElementById('minAQI').textContent = '--';
+                return;
+            }
+            
+            const values = data.map(d => d.aqi || 0).filter(v => v > 0);
+            
+            if (values.length === 0) {
+                document.getElementById('currentAQI').textContent = '--';
+                document.getElementById('avgAQI').textContent = '--';
+                document.getElementById('maxAQI').textContent = '--';
+                document.getElementById('minAQI').textContent = '--';
+                return;
+            }
+            
+            const current = values[values.length - 1];
+            const avg = values.reduce((a, b) => a + b, 0) / values.length;
+            const max = Math.max(...values);
+            const min = Math.min(...values);
+            
+            document.getElementById('currentAQI').textContent = Math.round(current);
+            document.getElementById('avgAQI').textContent = Math.round(avg);
+            document.getElementById('maxAQI').textContent = Math.round(max);
+            document.getElementById('minAQI').textContent = Math.round(min);
+            
+            // Apply colors
+            document.getElementById('currentAQI').style.color = getChartAQIColor(current);
+            document.getElementById('avgAQI').style.color = getChartAQIColor(avg);
+            document.getElementById('maxAQI').style.color = getChartAQIColor(max);
+            document.getElementById('minAQI').style.color = getChartAQIColor(min);
+        }
 
-// Update chart with data
-function updateChart(data) {
-    if (!aqi24HourChart) return;
-    
-    // Sort data by timestamp
-    data.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-    
-    const labels = data.map(d => d.time || `${d.hour}:00`);
-    const values = data.map(d => d.aqi);
-    
-    aqi24HourChart.data.labels = labels;
-    aqi24HourChart.data.datasets[0].data = values;
-    aqi24HourChart.update();
-}
+        // Clear chart
+        function clearChart() {
+            if (!aqi24HourChart) return;
+            
+            aqi24HourChart.data.labels = [];
+            aqi24HourChart.data.datasets[0].data = [];
+            aqi24HourChart.update();
+            
+            // Reset statistics
+            updateChartStatistics([]);
+        }
 
-// Update statistics
-function updateChartStatistics(data) {
-    if (!data || data.length === 0) return;
-    
-    const values = data.map(d => d.aqi);
-    const current = values[values.length - 1];
-    const avg = values.reduce((a, b) => a + b, 0) / values.length;
-    const max = Math.max(...values);
-    const min = Math.min(...values);
-    
-    document.getElementById('currentAQI').textContent = current.toFixed(0);
-    document.getElementById('avgAQI').textContent = avg.toFixed(0);
-    document.getElementById('maxAQI').textContent = max.toFixed(0);
-    document.getElementById('minAQI').textContent = min.toFixed(0);
-    
-    // Apply colors
-    document.getElementById('currentAQI').style.color = getAQIColor(current);
-    document.getElementById('avgAQI').style.color = getAQIColor(avg);
-    document.getElementById('maxAQI').style.color = getAQIColor(max);
-    document.getElementById('minAQI').style.color = getAQIColor(min);
-}
+        // Refresh chart
+        function refreshChart() {
+            console.log('Refreshing chart...');
+            loadChartData();
+        }
 
-// Toggle between line and bar chart
-function toggleChartType() {
-    if (!aqi24HourChart) {
-        console.log('Chart not initialized');
-        return;
-    }
-    
-    currentChartType = currentChartType === 'line' ? 'bar' : 'line';
-    aqi24HourChart.config.type = currentChartType;
-    
-    // Update colors for bar chart
-    if (currentChartType === 'bar') {
-        aqi24HourChart.data.datasets[0].backgroundColor = function(context) {
-            const value = context.parsed.y;
-            return getAQIColor(value);
-        };
-    } else {
-        aqi24HourChart.data.datasets[0].backgroundColor = 'rgba(75, 192, 192, 0.2)';
-    }
-    
-    aqi24HourChart.update();
-    console.log('Chart type changed to:', currentChartType);
-}
+        // Toggle between line and bar chart
+        function toggleChartType() {
+            if (!aqi24HourChart) {
+                console.log('Chart not initialized');
+                return;
+            }
+            
+            currentChartType = currentChartType === 'line' ? 'bar' : 'line';
+            
+            // Destroy and recreate chart with new type
+            aqi24HourChart.destroy();
+            
+            const ctx = document.getElementById('aqi24HourChart');
+            const config = aqi24HourChart.config;
+            config.type = currentChartType;
+            
+            // Update dataset style for bar chart
+            if (currentChartType === 'bar') {
+                config.data.datasets[0].backgroundColor = function(context) {
+                    if (context.parsed && context.parsed.y !== undefined) {
+                        return getChartAQIColor(context.parsed.y);
+                    }
+                    return 'rgba(75, 192, 192, 0.8)';
+                };
+                config.data.datasets[0].borderColor = '#fff';
+                config.data.datasets[0].borderWidth = 2;
+            } else {
+                config.data.datasets[0].backgroundColor = 'rgba(75, 192, 192, 0.2)';
+                config.data.datasets[0].borderColor = 'rgb(75, 192, 192)';
+                config.data.datasets[0].borderWidth = 3;
+            }
+            
+            aqi24HourChart = new Chart(ctx, config);
+            
+            // Reload data if available
+            if (chartData.length > 0) {
+                updateChart(chartData);
+            }
+            
+            console.log('Chart type changed to:', currentChartType);
+        }
 
-// Download chart data as CSV
-function downloadChartData() {
-    if (!chartData || chartData.length === 0) {
-        alert('No chart data available to download');
-        return;
-    }
-    
-    const csv = 'Time,AQI,Level\n' + 
-        chartData.map(d => `${d.time},${d.aqi},${getAQILevel(d.aqi)}`).join('\n');
-    
-    const blob = new Blob([csv], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `aqi_24h_${new Date().toISOString().split('T')[0]}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    window.URL.revokeObjectURL(url);
-    
-    console.log('Chart data downloaded');
-}
+        // Download chart data as CSV
+        function downloadChartData() {
+            if (!chartData || chartData.length === 0) {
+                alert('No chart data available to download');
+                return;
+            }
+            
+            const csvHeader = 'Hour,Time,AQI,Level,Date\n';
+            const csvRows = chartData.map(d => {
+                const hour = d.hour !== undefined ? d.hour : 'N/A';
+                const time = d.time || 'N/A';
+                const aqi = d.aqi || 0;
+                const level = getChartAQILevel(aqi);
+                const date = d.date || new Date().toISOString().split('T')[0];
+                return `${hour},${time},${aqi},${level},${date}`;
+            });
+            
+            const csv = csvHeader + csvRows.join('\n');
+            
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `aqi_24h_chart_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            
+            console.log('Chart data downloaded');
+        }
 
-// Get AQI color (redefine here to ensure it's available)
-function getAQIColor(value) {
-    if (value <= 50) return '#00e400';
-    if (value <= 100) return '#ffff00';
-    if (value <= 150) return '#ff7e00';
-    if (value <= 200) return '#ff0000';
-    if (value <= 300) return '#8f3f97';
-    return '#7e0023';
-}
+        // Chart utility functions
+        function getChartAQIColor(value) {
+            if (!value || value <= 0) return '#cccccc';
+            if (value <= 50) return '#00e400';
+            if (value <= 100) return '#ffff00';
+            if (value <= 150) return '#ff7e00';
+            if (value <= 200) return '#ff0000';
+            if (value <= 300) return '#8f3f97';
+            return '#7e0023';
+        }
 
-// Get AQI level text
-function getAQILevel(value) {
-    if (value <= 50) return 'Good';
-    if (value <= 100) return 'Moderate';
-    if (value <= 150) return 'Unhealthy for Sensitive';
-    if (value <= 200) return 'Unhealthy';
-    if (value <= 300) return 'Very Unhealthy';
-    return 'Hazardous';
-}
-</script>
+        function getChartAQILevel(value) {
+            if (!value || value <= 0) return 'No Data';
+            if (value <= 50) return 'Good';
+            if (value <= 100) return 'Moderate';
+            if (value <= 150) return 'Unhealthy for Sensitive';
+            if (value <= 200) return 'Unhealthy';
+            if (value <= 300) return 'Very Unhealthy';
+            return 'Hazardous';
+        }
+
+        function showChartLoading(show) {
+            const chartContainer = document.querySelector('.chart-container');
+            if (show) {
+                chartContainer.innerHTML = '<div class="chart-loading">Loading chart data...</div>';
+            } else {
+                chartContainer.innerHTML = '<canvas id="aqi24HourChart"></canvas>';
+                if (aqi24HourChart) {
+                    aqi24HourChart.destroy();
+                }
+                initializeChart();
+            }
+        }
+
+        function showChartError(message) {
+            const chartContainer = document.querySelector('.chart-container');
+            chartContainer.innerHTML = `<div class="chart-error">${message}</div>`;
+        }
+
+        function hideChartError() {
+            // Error will be hidden when chart is updated
+        }
+    </script>
 </body>
 </html>

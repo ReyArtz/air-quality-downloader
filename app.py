@@ -749,6 +749,13 @@ def visualization_page():
     """AQI Grid Visualization page"""
     return render_template('visualization.html')
 
+@app.route('/map')
+def map_page():
+    """Air Quality Map page"""
+    return render_template('map.html')
+    return render_template('visualization.html')
+
+
 @app.route('/api/aqi/weekly_grid', methods=['POST'])
 def get_weekly_grid():
     """Get weekly AQI grid data"""

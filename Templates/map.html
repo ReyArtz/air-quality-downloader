@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Quality Map</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" 
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" 
+          crossorigin=""/>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .map-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        .map-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .map-header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .map-header p {
+            font-size: 1.1em;
+            opacity: 0.95;
+        }
+
+        .nav-links {
+            margin-top: 15px;
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .nav-link {
+            display: inline-block;
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .nav-link:hover {
+            background: rgba(255,255,255,0.3);
+            transform: translateY(-2px);
+        }
+
+        .map-controls {
+            padding: 20px 30px;
+            background: #f8f9fa;
+            border-bottom: 2px solid #e0e0e0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .control-group label {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .control-group select,
+        .control-group button {
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 14px;
+            border: 2px solid #ddd;
+            background: white;
+            cursor: pointer;
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-refresh {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        }
+
+        .btn-refresh:hover {
+            box-shadow: 0 5px 15px rgba(56, 239, 125, 0.4);
+        }
+
+        .status-info {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            font-size: 0.9em;
+        }
+
+        .status-text {
+            color: #666;
+        }
+
+        .last-update {
+            color: #999;
+            font-style: italic;
+        }
+
+        #map {
+            height: 600px;
+            width: 100%;
+        }
+
+        .map-legend {
+            padding: 20px 30px;
+            background: #f8f9fa;
+            border-top: 2px solid #e0e0e0;
+        }
+
+        .legend-title {
+            font-size: 1.2em;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .legend-items {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 15px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 2px solid rgba(0,0,0,0.2);
+        }
+
+        .legend-text {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .legend-label {
+            font-weight: 600;
+            color: #333;
+            font-size: 0.9em;
+        }
+
+        .legend-range {
+            font-size: 0.8em;
+            color: #666;
+        }
+
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 2000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .loading-overlay.show {
+            display: flex;
+        }
+
+        .loading-content {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 1.1em;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .popup-content {
+            min-width: 200px;
+        }
+
+        .popup-header {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 5px;
+        }
+
+        .popup-data {
+            display: grid;
+            gap: 5px;
+        }
+
+        .popup-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .popup-label {
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        .popup-value {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .aqi-badge {
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: white;
+            font-size: 0.8em;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .map-controls {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            
+            .control-group {
+                justify-content: center;
+            }
+            
+            .nav-links {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .legend-items {
+                justify-content: flex-start;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-content">
+            <div class="spinner"></div>
+            <div class="loading-text">Loading map data...</div>
+        </div>
+    </div>
+
+    <div class="map-container">
+        <div class="map-header">
+            <h1>Air Quality Map</h1>
+            <p>Interactive map showing real-time air quality monitoring locations</p>
+            <div class="nav-links">
+                <a href="/" class="nav-link">Data Downloader</a>
+                <a href="/visualization" class="nav-link">Grid Visualization</a>
+            </div>
+        </div>
+
+        <div class="map-controls">
+            <div class="control-group">
+                <label for="deviceFilter">Filter by Device:</label>
+                <select id="deviceFilter">
+                    <option value="">All Devices</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <button id="refreshBtn" class="btn btn-refresh">Refresh Data</button>
+                <button id="autoRefreshBtn" class="btn">Start Auto-Refresh</button>
+            </div>
+            
+            <div class="status-info">
+                <div class="status-text" id="statusText">Ready</div>
+                <div class="last-update" id="lastUpdate">No data loaded</div>
+            </div>
+        </div>
+
+        <div id="map"></div>
+
+        <div class="map-legend">
+            <div class="legend-title">AQI Legend</div>
+            <div class="legend-items">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #00e400;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Good</span>
+                        <span class="legend-range">0-50</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ffff00;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Moderate</span>
+                        <span class="legend-range">51-100</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff7e00;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Unhealthy for Sensitive</span>
+                        <span class="legend-range">101-150</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #ff0000;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Unhealthy</span>
+                        <span class="legend-range">151-200</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #8f3f97;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Very Unhealthy</span>
+                        <span class="legend-range">201-300</span>
+                    </div>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #7e0023;"></div>
+                    <div class="legend-text">
+                        <span class="legend-label">Hazardous</span>
+                        <span class="legend-range">301+</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" 
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" 
+            crossorigin=""></script>
+
+    <script>
+        // Global variables
+        let map;
+        let markers = [];
+        let devicesData = [];
+        let autoRefreshInterval = null;
+        let isAutoRefreshEnabled = false;
+        let lastUpdateTime = null;
+
+        // AQI color mapping
+        function getAQIColor(aqi) {
+            if (!aqi || aqi < 0) return '#cccccc';
+            if (aqi <= 50) return '#00e400';
+            if (aqi <= 100) return '#ffff00';
+            if (aqi <= 150) return '#ff7e00';
+            if (aqi <= 200) return '#ff0000';
+            if (aqi <= 300) return '#8f3f97';
+            return '#7e0023';
+        }
+
+        function getAQILevel(aqi) {
+            if (!aqi || aqi < 0) return 'No Data';
+            if (aqi <= 50) return 'Good';
+            if (aqi <= 100) return 'Moderate';
+            if (aqi <= 150) return 'Unhealthy for Sensitive';
+            if (aqi <= 200) return 'Unhealthy';
+            if (aqi <= 300) return 'Very Unhealthy';
+            return 'Hazardous';
+        }
+
+        // Initialize map
+        function initializeMap() {
+            // Center on Timișoara, Romania (approximate area for your devices)
+            map = L.map('map').setView([45.7613, 21.2513], 12);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+                maxZoom: 18
+            }).addTo(map);
+
+            console.log('Map initialized');
+        }
+
+        // Create custom marker icon
+        function createMarkerIcon(aqi) {
+            const color = getAQIColor(aqi);
+            const level = getAQILevel(aqi);
+            
+            return L.divIcon({
+                className: 'custom-marker',
+                html: `<div style="
+                    background-color: ${color};
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 50%;
+                    border: 3px solid white;
+                    box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-weight: bold;
+                    font-size: 12px;
+                    color: ${aqi <= 100 ? '#000' : '#fff'};
+                ">${aqi || '?'}</div>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 15],
+                popupAnchor: [0, -15]
+            });
+        }
+
+        // Create popup content
+        function createPopupContent(device) {
+            const aqi = device.calculatedAqi || device.iaq || device.dustAqi || 0;
+            const level = getAQILevel(aqi);
+            const color = getAQIColor(aqi);
+            
+            return `
+                <div class="popup-content">
+                    <div class="popup-header">${device.name || device.mac}</div>
+                    <div class="popup-data">
+                        <div class="popup-item">
+                            <span class="popup-label">AQI:</span>
+                            <span class="popup-value">${aqi || 'N/A'}</span>
+                        </div>
+                        <div class="popup-item">
+                            <span class="popup-label">Level:</span>
+                            <span class="aqi-badge" style="background-color: ${color};">${level}</span>
+                        </div>
+                        ${device.t ? `
+                        <div class="popup-item">
+                            <span class="popup-label">Temperature:</span>
+                            <span class="popup-value">${device.t}°C</span>
+                        </div>
+                        ` : ''}
+                        ${device.pm25 ? `
+                        <div class="popup-item">
+                            <span class="popup-label">PM2.5:</span>
+                            <span class="popup-value">${device.pm25} μg/m³</span>
+                        </div>
+                        ` : ''}
+                        ${device.pm10 ? `
+                        <div class="popup-item">
+                            <span class="popup-label">PM10:</span>
+                            <span class="popup-value">${device.pm10} μg/m³</span>
+                        </div>
+                        ` : ''}
+                        ${device.location ? `
+                        <div class="popup-item">
+                            <span class="popup-label">Location:</span>
+                            <span class="popup-value">${device.location}</span>
+                        </div>
+                        ` : ''}
+                        <div class="popup-item">
+                            <span class="popup-label">MAC:</span>
+                            <span class="popup-value" style="font-family: monospace; font-size: 0.8em;">${device.mac}</span>
+                        </div>
+                        ${device.timestamp ? `
+                        <div class="popup-item">
+                            <span class="popup-label">Last Update:</span>
+                            <span class="popup-value">${new Date(device.timestamp).toLocaleString()}</span>
+                        </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        // Load devices and their data
+        async function loadDevices() {
+            showLoading(true, 'Loading devices...');
+            
+            try {
+                // Load saved devices
+                const devicesResponse = await fetch('/api/devices');
+                const devices = await devicesResponse.json();
+                
+                if (!devices || devices.length === 0) {
+                    updateStatus('No devices found');
+                    showLoading(false);
+                    return;
+                }
+
+                // Update device filter dropdown
+                updateDeviceFilter(devices);
+
+                // Load data for each device
+                devicesData = [];
+                for (const device of devices) {
+                    try {
+                        const formData = new FormData();
+                        formData.append('device_mac', device.mac);
+                        formData.append('data_type', 'latest');
+
+                        const dataResponse = await fetch('/preview_data', {
+                            method: 'POST',
+                            body: formData
+                        });
+
+                        const result = await dataResponse.json();
+                        
+                        if (result.success && result.data && result.data.length > 0) {
+                            const deviceData = result.data[0];
+                            deviceData.name = device.name;
+                            
+                            // Ensure we have coordinates
+                            if (deviceData.latitude && deviceData.longitude) {
+                                devicesData.push(deviceData);
+                            }
+                        }
+                    } catch (error) {
+                        console.error(`Error loading data for device ${device.mac}:`, error);
+                    }
+                }
+
+                updateMapMarkers();
+                updateStatus(`Loaded ${devicesData.length} devices`);
+                updateLastUpdate();
+
+            } catch (error) {
+                console.error('Error loading devices:', error);
+                updateStatus('Error loading devices');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Update device filter dropdown
+        function updateDeviceFilter(devices) {
+            const filter = document.getElementById('deviceFilter');
+            filter.innerHTML = '<option value="">All Devices</option>';
+            
+            devices.forEach(device => {
+                const option = document.createElement('option');
+                option.value = device.mac;
+                option.textContent = `${device.name} (${device.mac})`;
+                filter.appendChild(option);
+            });
+        }
+
+        // Update map markers
+        function updateMapMarkers() {
+            // Clear existing markers
+            markers.forEach(marker => map.removeLayer(marker));
+            markers = [];
+
+            // Filter devices if needed
+            const filterValue = document.getElementById('deviceFilter').value;
+            const filteredData = filterValue 
+                ? devicesData.filter(device => device.mac === filterValue)
+                : devicesData;
+
+            // Add new markers
+            filteredData.forEach(device => {
+                const lat = parseFloat(device.latitude);
+                const lng = parseFloat(device.longitude);
+                
+                if (!isNaN(lat) && !isNaN(lng)) {
+                    const aqi = device.calculatedAqi || device.iaq || device.dustAqi || 0;
+                    const icon = createMarkerIcon(aqi);
+                    
+                    const marker = L.marker([lat, lng], { icon })
+                        .addTo(map)
+                        .bindPopup(createPopupContent(device));
+                    
+                    markers.push(marker);
+                }
+            });
+
+            // Fit map to show all markers
+            if (markers.length > 0) {
+                const group = new L.featureGroup(markers);
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+
+        // Auto-refresh functionality
+        function toggleAutoRefresh() {
+            const btn = document.getElementById('autoRefreshBtn');
+            
+            if (isAutoRefreshEnabled) {
+                stopAutoRefresh();
+            } else {
+                startAutoRefresh();
+            }
+        }
+
+        function startAutoRefresh() {
+            isAutoRefreshEnabled = true;
+            const btn = document.getElementById('autoRefreshBtn');
+            btn.textContent = 'Stop Auto-Refresh';
+            btn.style.background = 'linear-gradient(135deg, #ff5f6d 0%, #ffc371 100%)';
+            
+            // Clear any existing interval
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+            
+            // Start new interval - refresh every 2 minutes
+            autoRefreshInterval = setInterval(() => {
+                refreshData();
+            }, 120000);
+            
+            updateStatus('Auto-refresh enabled (every 2 min)');
+        }
+
+        function stopAutoRefresh() {
+            isAutoRefreshEnabled = false;
+            const btn = document.getElementById('autoRefreshBtn');
+            btn.textContent = 'Start Auto-Refresh';
+            btn.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+            
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+                autoRefreshInterval = null;
+            }
+            
+            updateStatus('Auto-refresh disabled');
+        }
+
+        // Refresh data
+        function refreshData() {
+            loadDevices();
+        }
+
+        // Utility functions
+        function showLoading(show, message = 'Loading...') {
+            const overlay = document.getElementById('loadingOverlay');
+            const text = overlay.querySelector('.loading-text');
+            
+            text.textContent = message;
+            overlay.classList.toggle('show', show);
+        }
+
+        function updateStatus(message) {
+            document.getElementById('statusText').textContent = message;
+        }
+
+        function updateLastUpdate() {
+            lastUpdateTime = new Date();
+            document.getElementById('lastUpdate').textContent = `Last updated: ${lastUpdateTime.toLocaleString()}`;
+        }
+
+        // Event listeners
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeMap();
+            loadDevices();
+            
+            // Setup event listeners
+            document.getElementById('refreshBtn').addEventListener('click', refreshData);
+            document.getElementById('autoRefreshBtn').addEventListener('click', toggleAutoRefresh);
+            document.getElementById('deviceFilter').addEventListener('change', updateMapMarkers);
+        });
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+        });
+    </script>
+</body>
+</html>

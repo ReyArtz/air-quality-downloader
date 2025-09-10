@@ -126,6 +126,36 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .device-status-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .auto-refresh-section {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e8f4fd;
+            border-radius: 8px;
+            border-left: 4px solid #007bff;
+        }
+
+        .auto-refresh-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .refresh-info {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
         }
 
         .radio-group {
@@ -224,7 +254,7 @@
             box-shadow: none;
             opacity: 0.7;
         }
-
+        
         .alert {
             padding: 15px;
             border-radius: 8px;
@@ -384,6 +414,17 @@
             transition: width 0.3s ease;
         }
 
+        .refresh-status {
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+
+        .last-update {
+            font-size: 0.8em;
+            color: #666;
+            font-style: italic;
+        }
+
         @media (max-width: 768px) {
             .container {
                 margin: 10px;
@@ -420,6 +461,12 @@
             .preview-table {
                 font-size: 0.8em;
             }
+
+            .auto-refresh-controls {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 15px;
+            }
         }
 
         @media (max-width: 480px) {
@@ -436,6 +483,9 @@
             <p>Download and analyze air quality measurements from your devices</p>
             <a href="/visualization" class="nav-link">
                 📊 Go to Grid Visualization →
+            </a>
+            <a href="/map" class="nav-link">
+                Interactive Map →
             </a>
         </div>
 
@@ -472,10 +522,27 @@
                     </div>
                     
                     <div class="device-controls">
-                        <div id="device_status" class="device-status">No devices loaded</div>
+                        <div class="device-status-group">
+                            <div id="device_status" class="device-status">No devices loaded</div>
+                        </div>
                         <button type="button" id="remove_device_btn" class="btn btn-small btn-danger" disabled>
                             🗑️ Remove Selected
                         </button>
+                    </div>
+
+                    <!-- Auto-Refresh Section -->
+                    <div class="auto-refresh-section">
+                        <h4>🔄 Auto-Refresh Settings</h4>
+                        <p class="form-note">Automatically refresh latest data for selected device</p>
+                        <div class="auto-refresh-controls">
+                            <div class="refresh-info">
+                                <div id="refreshStatus" class="refresh-status">Auto-refresh: OFF</div>
+                                <div id="lastUpdate" class="last-update">Last updated: Never</div>
+                            </div>
+                            <button type="button" id="autoRefreshBtn" class="btn btn-success" onclick="toggleAutoRefresh()" disabled>
+                                🔄 Start Auto-Refresh
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -549,7 +616,7 @@
         </div>
     </div>
 
-    <!-- Include the JavaScript file -->
+    <!-- Include the enhanced JavaScript file -->
     <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
